@@ -1,0 +1,128 @@
+# Zimbra to Mailcow Migration Configuration
+# Copy this file to config.yaml and customize for your environment
+#
+# Features supported:
+# - Domains, accounts (mailboxes), and password hashes
+# - Email aliases (zimbraMailAlias)
+# - Distribution lists / Groups (migrated as multi-recipient aliases)
+# - Mail content synchronization via imapsync
+# - Mail forwarding detection (logged for manual setup)
+
+# Zimbra Source Configuration
+zimbra:
+  # SSH connection details
+  ssh:
+    host: "zimbra.example.com"
+    port: 22
+    username: "zimbra"
+    # Use either password or key_file (password can be set via ZIMBRA_SSH_PASSWORD env var)
+    password: null
+    key_file: "~/.ssh/id_rsa"
+    timeout: 30
+
+  # Zimbra CLI tools paths (usually auto-detected)
+  tools:
+    zmprov: "/opt/zimbra/bin/zmprov"
+
+  # IMAP settings for mail synchronization
+  imap:
+    host: "zimbra.example.com"
+    port: 993
+    ssl: true
+
+# Mailcow Destination Configuration
+mailcow:
+  # API connection settings
+  api:
+    url: "https://mailcow.example.com/api/v1"
+    # API key should be set via MAILCOW_API_KEY env var
+    api_key: null
+    timeout: 30
+    verify_ssl: true
+
+  # IMAP settings for mail synchronization
+  imap:
+    host: "mailcow.example.com"
+    port: 993
+    ssl: true
+
+# Migration Settings
+migration:
+  # Concurrency settings
+  concurrent:
+    accounts: 5       # Number of accounts to migrate in parallel
+    mail_sync: 3      # Number of mail sync jobs to run in parallel
+
+  # Retry configuration
+  retry:
+    max_attempts: 3
+    backoff_factor: 2  # Exponential backoff: 2^retry seconds
+
+  # Mail synchronization settings
+  mail_sync:
+    enabled: true
+    auto_sync: true    # Automatically sync mail after account creation
+    # Maximum messages threshold for auto-sync during migration
+    # Mailboxes exceeding this will be skipped in auto-sync to avoid long delays
+    # Can be overridden per-run using --mail-sync-threshold CLI argument
+    # Set to 0 to disable threshold checking (sync all mailboxes regardless of size)
+    max_messages_threshold: 100000
+
+    # imapsync command options
+    imapsync_options:
+      - "--nofoldersizes"           # Skip folder size calculation (faster)
+      - "--useheader"
+      - "Message-Id"                # Prevent duplicates by Message-ID
+      - "--syncinternaldates"       # Preserve original dates
+      - "--skipcrossduplicates"     # Skip duplicate messages
+      - "--buffersize"
+      - "8192000"                   # 8MB buffer for better performance
+
+  # Filters for selective migration
+  filters:
+    # Exclude specific domains (list of domain names)
+    # Applies to domains, accounts, and distribution lists
+    exclude_domains: []
+    # Example:
+    # exclude_domains:
+    #   - "spam.example.com"
+    #   - "test.example.com"
+
+    # Exclude specific accounts (supports wildcards)
+    exclude_accounts: []
+    # Example:
+    # exclude_accounts:
+    #   - "*test*"
+    #   - "*deleted*"
+    #   - "spam@example.com"
+
+    # Note: Distribution lists are automatically discovered and migrated
+    # Dynamic distribution lists (LDAP-based) are detected and skipped
+    # Mail forwarding rules are detected and logged for manual setup
+
+  # Password handling
+  passwords:
+    migrate_hashes: true           # Try to migrate password hashes
+    fallback_password: null        # Set via MIGRATION_FALLBACK_PASSWORD env var
+    force_reset: true              # Force password reset on first login for fallback passwords
+
+# Database Configuration
+database:
+  path: "data/migration.db"
+  backup_before_run: true
+  backup_dir: "data/backups"
+
+# Logging Configuration
+logging:
+  level: "INFO"                    # DEBUG, INFO, WARNING, ERROR, CRITICAL
+  file: "logs/migration.log"
+  console: true
+  console_level: "INFO"
+
+  # Log rotation
+  max_bytes: 10485760              # 10MB
+  backup_count: 5
+
+  # Format strings
+  format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+  date_format: "%Y-%m-%d %H:%M:%S"
