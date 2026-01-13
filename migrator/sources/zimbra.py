@@ -198,27 +198,36 @@ class ZimbraSource(SourceAdapter):
         logger.debug(f"Retrieved details for account: {email}")
         return attributes
 
-    def get_account_password(self, email: str) -> Dict[str, str]:
+    def get_account_password(self, email: str, account_details: Optional[Dict[str, Any]] = None) -> Dict[str, Optional[str]]:
         """
         Get account password hash and scheme.
 
         Args:
             email: Email address
+            account_details: Optional pre-fetched account details to extract password from.
+                           If not provided, will fetch account details.
 
         Returns:
-            Dictionary with 'hash' and 'scheme' keys
+            Dictionary with 'hash' and 'scheme' keys (values may be None if no password found)
 
         Raises:
             ZimbraError: If command fails
         """
-        command = f"{self.zmprov_path} -l ga {email} userPassword"
-        exit_code, stdout, stderr = self._execute_command(command)
+        # If account_details provided, extract password from it
+        if account_details is not None:
+            attributes = account_details
+        else:
+            # Fetch account details if not provided
+            command = f"{self.zmprov_path} -l ga {email} userPassword"
+            exit_code, stdout, stderr = self._execute_command(command)
 
-        if exit_code != 0:
-            raise ZimbraError(f"Failed to get password for {email}: {stderr}")
+            if exit_code != 0:
+                raise ZimbraError(f"Failed to get password for {email}: {stderr}")
 
-        # Parse password output
-        attributes = self._parse_zmprov_output(stdout)
+            # Parse password output
+            attributes = self._parse_zmprov_output(stdout)
+
+        # Extract password from attributes
         password_hash = attributes.get('userPassword', [''])[0] if isinstance(attributes.get('userPassword'), list) else attributes.get('userPassword', '')
 
         if not password_hash:
@@ -432,7 +441,7 @@ class ZimbraSource(SourceAdapter):
             attributes[key] = values
 
         # Special handling for multi-value attributes that should always be lists
-        multi_value_attrs = ['zimbraMailAlias', 'zimbraMailForwardingAddress', 'zimbraDomainName']
+        multi_value_attrs = ['zimbraMailAlias', 'zimbraDomainName']
         if key in multi_value_attrs and not isinstance(attributes[key], list):
             attributes[key] = [attributes[key]] if attributes[key] else []
 

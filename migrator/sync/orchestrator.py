@@ -408,10 +408,10 @@ class MigrationOrchestrator:
                     # Get account details from Zimbra
                     zimbra_details = self.zimbra.get_account_details(email)
 
-                    # Get password hash if available
+                    # Get password hash from account details (no separate call needed)
                     password_info = {'hash': None, 'scheme': None}
                     try:
-                        password_info = self.zimbra.get_account_password(email)
+                        password_info = self.zimbra.get_account_password(email, zimbra_details)
                     except Exception as e:
                         logger.warning(f"Could not get password for {email}: {e}")
 

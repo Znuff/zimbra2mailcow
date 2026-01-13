@@ -45,6 +45,6 @@ class SourceAdapter(ABC):
         pass
 
     @abstractmethod
-    def get_account_password(self, email: str) -> Dict[str, str]:
+    def get_account_password(self, email: str, account_details: Optional[Dict[str, Any]] = None) -> Dict[str, Optional[str]]:
         """Get account password hash and scheme."""
         pass

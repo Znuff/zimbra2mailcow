@@ -122,8 +122,8 @@ class AccountSync:
             zimbra_details = self.source.get_account_details(email)
             logger.debug(f"Retrieved Zimbra details for account: {email}")
 
-            # Get password hash from Zimbra
-            password_data = self._get_password_with_fallback(email)
+            # Get password hash from Zimbra (using already-fetched details)
+            password_data = self._get_password_with_fallback(email, zimbra_details)
 
             # Check if already exists in Mailcow
             if self.destination.mailbox_exists(email):
@@ -167,18 +167,19 @@ class AccountSync:
             logger.error(f"Error syncing account {email}: {e}", exc_info=True)
             raise MigrationException(f"Failed to sync account {email}: {e}")
 
-    def _get_password_with_fallback(self, email: str) -> Dict[str, Any]:
+    def _get_password_with_fallback(self, email: str, account_details: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """
         Get account password with fallback support.
 
         Args:
             email: Email address
+            account_details: Optional pre-fetched account details to extract password from
 
         Returns:
             Dictionary with password hash and scheme, or fallback password
         """
         try:
-            password_data = self.source.get_account_password(email)
+            password_data = self.source.get_account_password(email, account_details)
 
             if password_data.get('hash'):
                 logger.debug(f"Retrieved password hash for {email} (scheme: {password_data.get('scheme')})")
@@ -430,7 +431,7 @@ class AccountSync:
         """
         Check for and log mail forwarding rules from Zimbra.
 
-        Mail forwarding (zimbraMailForwardingAddress) cannot be automatically migrated
+        Mail forwarding (zimbraPrefMailForwardingAddress) cannot be automatically migrated
         because Mailcow handles forwarding differently. This method detects forwarding
         rules and logs them for manual setup after migration.
 
@@ -438,29 +439,17 @@ class AccountSync:
             email: Account email address
             zimbra_details: Zimbra account details
         """
-        # Extract forwarding addresses from Zimbra account details
-        forwarding_addresses = zimbra_details.get('zimbraMailForwardingAddress', [])
-
-        # Ensure it's a list
-        if not isinstance(forwarding_addresses, list):
-            forwarding_addresses = [forwarding_addresses] if forwarding_addresses else []
+        # Extract forwarding address from Zimbra account details
+        # zimbraPrefMailForwardingAddress is the user's forwarding preference (single address)
+        forwarding_address = zimbra_details.get('zimbraPrefMailForwardingAddress', '')
 
         # Filter out empty values and the account's own address
-        forwarding_addresses = [addr for addr in forwarding_addresses if addr and addr != email]
-
-        if not forwarding_addresses:
+        if not forwarding_address or forwarding_address == email:
             return
 
         # Log warning about manual forwarding setup required
-        logger.warning(f"Account {email} has {len(forwarding_addresses)} forwarding rule(s) "
-                      f"that require manual setup in Mailcow:")
-        for forward_addr in forwarding_addresses:
-            logger.warning(f"  {email} -> {forward_addr}")
-
-        # Check if there's also a zimbraPrefMailForwardingAddress (user preference)
-        user_forward_pref = zimbra_details.get('zimbraPrefMailForwardingAddress', '')
-        if user_forward_pref and user_forward_pref != email:
-            logger.info(f"  User forwarding preference: {user_forward_pref}")
+        logger.warning(f"Account {email} has forwarding rule that requires manual setup in Mailcow:")
+        logger.warning(f"  {email} -> {forwarding_address}")
 
         # Check if local delivery is disabled (important for forwarding-only accounts)
         local_delivery = zimbra_details.get('zimbraPrefMailLocalDeliveryDisabled', 'FALSE')
@@ -477,9 +466,8 @@ class AccountSync:
                 import json
                 zimbra_data = json.loads(account_data.get('zimbra_data', '{}')) if account_data.get('zimbra_data') else {}
                 zimbra_data['mail_forwarding'] = {
-                    'addresses': forwarding_addresses,
-                    'local_delivery_disabled': local_delivery.upper() == 'TRUE',
-                    'user_preference': user_forward_pref if user_forward_pref else None
+                    'address': forwarding_address,
+                    'local_delivery_disabled': local_delivery.upper() == 'TRUE'
                 }
 
                 # Update the account record
@@ -495,7 +483,7 @@ class AccountSync:
             logger.error(f"Failed to store forwarding info for {email}: {e}")
 
         # Log to error_log for reporting purposes
-        forwarding_summary = f"Forwarding: {', '.join(forwarding_addresses)}"
+        forwarding_summary = f"Forwarding: {forwarding_address}"
         if local_delivery.upper() == 'TRUE':
             forwarding_summary += " (forwarding-only, no local copy)"
         else:
