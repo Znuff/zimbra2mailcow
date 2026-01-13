@@ -1,3 +1,6 @@
+# Claude
+.sisyphus/
+
 # Python
 __pycache__/
 *.py[cod]
