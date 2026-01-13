@@ -50,6 +50,12 @@ class MailSync:
         self.timeout = 3600  # 1 hour timeout for imapsync
         self.max_messages_threshold = config['migration']['mail_sync'].get('max_messages_threshold', 100000)
 
+        # Master user credentials for admin impersonation
+        self.zimbra_admin_user = config['zimbra']['imap'].get('admin_user')
+        self.zimbra_admin_password = config['zimbra']['imap'].get('admin_password')
+        self.mailcow_master_user = config['mailcow']['imap'].get('master_user')
+        self.mailcow_master_password = config['mailcow']['imap'].get('master_password')
+
     def sync_all(self, resync_hours: int = 24, filters: Optional[Dict[str, Any]] = None) -> Dict[str, int]:
         """
         Synchronize mail for all accounts needing sync.
@@ -130,23 +136,15 @@ class MailSync:
         self.state.update_sync_job(job_id, 'running')
 
         try:
-            # Get password from account state (Zimbra password)
-            # In a real scenario, you'd extract this from zimbra_data or password_hash
-            zimbra_password = self._extract_password(account_state, 'zimbra')
-            mailcow_password = self._extract_password(account_state, 'mailcow')
+            # Check if master user credentials are configured
+            if not self.zimbra_admin_user or not self.zimbra_admin_password:
+                raise SyncError(f"Zimbra admin credentials not configured for master user authentication")
 
-            if not zimbra_password:
-                raise SyncError(f"No Zimbra password available for {email}")
+            if not self.mailcow_master_user or not self.mailcow_master_password:
+                raise SyncError(f"Mailcow master user credentials not configured")
 
-            if not mailcow_password:
-                raise SyncError(f"No Mailcow password available for {email}")
-
-            # Build imapsync command
-            command = self._build_imapsync_command(
-                email=email,
-                zimbra_password=zimbra_password,
-                mailcow_password=mailcow_password
-            )
+            # Build imapsync command with master user authentication
+            command = self._build_imapsync_command(email=email)
 
             if self.dry_run:
                 logger.info(f"[DRY RUN] Would execute imapsync for: {email}")
@@ -333,29 +331,34 @@ class MailSync:
 
         return None
 
-    def _build_imapsync_command(self, email: str, zimbra_password: str,
-                                 mailcow_password: str) -> List[str]:
+    def _build_imapsync_command(self, email: str) -> List[str]:
         """
-        Build imapsync command with all options.
+        Build imapsync command with master user authentication.
+
+        Uses --authuser1 for Zimbra admin impersonation and --authuser2 for
+        Mailcow Dovecot master user authentication.
 
         Args:
-            email: Email address
-            zimbra_password: Zimbra IMAP password
-            mailcow_password: Mailcow IMAP password
+            email: Email address to sync
 
         Returns:
             Command as list of strings
         """
+        # Mailcow uses Dovecot master user format: target_user*master_user
+        mailcow_authuser = f"{email}*{self.mailcow_master_user}"
+
         command = [
             'imapsync',
             '--host1', self.zimbra_imap_host,
             '--port1', str(self.zimbra_imap_port),
             '--user1', email,
-            '--password1', zimbra_password,
+            '--authuser1', self.zimbra_admin_user,
+            '--password1', self.zimbra_admin_password,
             '--host2', self.mailcow_imap_host,
             '--port2', str(self.mailcow_imap_port),
             '--user2', email,
-            '--password2', mailcow_password,
+            '--authuser2', mailcow_authuser,
+            '--password2', self.mailcow_master_password,
         ]
 
         # Add SSL options
@@ -411,55 +414,6 @@ class MailSync:
                 stats['bytes_transferred'] = int(match.group(1))
 
         return stats
-
-    def _extract_password(self, account_state: Dict[str, Any], system: str) -> Optional[str]:
-        """
-        Extract password for account from state.
-
-        Args:
-            account_state: Account state dictionary
-            system: 'zimbra' or 'mailcow'
-
-        Returns:
-            Password string or None
-        """
-        # In a real implementation, this would:
-        # 1. For Zimbra: use the user's actual password (if migrated) or admin delegation
-        # 2. For Mailcow: use the newly set password from account creation
-
-        # For now, we'll try to extract from mailcow_data or use fallback
-        if system == 'mailcow':
-            # Try to get password from mailcow_data
-            import json
-            mailcow_data = account_state.get('mailcow_data')
-            if mailcow_data:
-                try:
-                    data = json.loads(mailcow_data) if isinstance(mailcow_data, str) else mailcow_data
-                    if 'password' in data:
-                        return data['password']
-                except (json.JSONDecodeError, TypeError):
-                    pass
-
-            # Use fallback password from config
-            return self.config['migration']['passwords'].get('fallback_password')
-
-        elif system == 'zimbra':
-            # For Zimbra, we need the original password
-            # This would typically be extracted during account discovery
-            import json
-            zimbra_data = account_state.get('zimbra_data')
-            if zimbra_data:
-                try:
-                    data = json.loads(zimbra_data) if isinstance(zimbra_data, str) else zimbra_data
-                    if 'password' in data:
-                        return data['password']
-                except (json.JSONDecodeError, TypeError):
-                    pass
-
-            # Use fallback password from config
-            return self.config['migration']['passwords'].get('fallback_password')
-
-        return None
 
     def _sanitize_command(self, command: List[str]) -> List[str]:
         """

@@ -108,7 +108,9 @@ class ConfigLoader:
                 'imap': {
                     'host': None,
                     'port': 993,
-                    'ssl': True
+                    'ssl': True,
+                    'admin_user': None,
+                    'admin_password': None
                 }
             },
             'mailcow': {
@@ -121,7 +123,9 @@ class ConfigLoader:
                 'imap': {
                     'host': None,
                     'port': 993,
-                    'ssl': True
+                    'ssl': True,
+                    'master_user': None,
+                    'master_password': None
                 }
             },
             'migration': {
@@ -181,6 +185,9 @@ class ConfigLoader:
             self.config['zimbra']['ssh']['username'] = os.getenv('ZIMBRA_SSH_USERNAME')
 
         # Zimbra IMAP
+        if os.getenv('ZIMBRA_ADMIN_USER'):
+            self.config['zimbra']['imap']['admin_user'] = os.getenv('ZIMBRA_ADMIN_USER')
+
         if os.getenv('ZIMBRA_ADMIN_PASSWORD'):
             self.config['zimbra']['imap']['admin_password'] = os.getenv('ZIMBRA_ADMIN_PASSWORD')
 
@@ -196,6 +203,13 @@ class ConfigLoader:
 
         if os.getenv('MAILCOW_IMAP_HOST'):
             self.config['mailcow']['imap']['host'] = os.getenv('MAILCOW_IMAP_HOST')
+
+        # Mailcow IMAP master user (Dovecot)
+        if os.getenv('MAILCOW_MASTER_USER'):
+            self.config['mailcow']['imap']['master_user'] = os.getenv('MAILCOW_MASTER_USER')
+
+        if os.getenv('MAILCOW_MASTER_PASSWORD'):
+            self.config['mailcow']['imap']['master_password'] = os.getenv('MAILCOW_MASTER_PASSWORD')
 
         # Migration settings
         if os.getenv('MIGRATION_FALLBACK_PASSWORD'):

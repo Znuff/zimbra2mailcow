@@ -29,6 +29,12 @@ zimbra:
     host: "zimbra.example.com"
     port: 993
     ssl: true
+    # Master user for IMAP authentication (admin impersonation)
+    # Allows accessing any mailbox without knowing user passwords
+    # If set, uses SASL PLAIN with authuser (--authuser1 in imapsync)
+    admin_user: "admin@zimbra.example.com"
+    # Admin password (can be set via ZIMBRA_ADMIN_PASSWORD env var)
+    admin_password: null
 
 # Mailcow Destination Configuration
 mailcow:
@@ -45,6 +51,13 @@ mailcow:
     host: "mailcow.example.com"
     port: 993
     ssl: true
+    # Dovecot master user for IMAP authentication
+    # Allows accessing any mailbox without knowing user passwords
+    # Uses Dovecot master user format: target_user*master_user
+    # If set, uses --authuser2 in imapsync
+    master_user: null  # e.g., "admin" (will be used as "user@domain*admin")
+    # Master password (can be set via MAILCOW_MASTER_PASSWORD env var)
+    master_password: null
 
 # Migration Settings
 migration:
