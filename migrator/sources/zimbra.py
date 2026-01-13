@@ -90,7 +90,7 @@ class ZimbraSource(SourceAdapter):
         Raises:
             ZimbraError: If command fails
         """
-        command = f"{self.zmprov_path} gad"
+        command = f"{self.zmprov_path} -l gad"
         exit_code, stdout, stderr = self._execute_command(command)
 
         if exit_code != 0:
@@ -123,7 +123,7 @@ class ZimbraSource(SourceAdapter):
         Raises:
             ZimbraError: If command fails
         """
-        command = f"{self.zmprov_path} gd {domain}"
+        command = f"{self.zmprov_path} -l gd {domain}"
         exit_code, stdout, stderr = self._execute_command(command)
 
         if exit_code != 0:
@@ -186,7 +186,7 @@ class ZimbraSource(SourceAdapter):
         Raises:
             ZimbraError: If command fails
         """
-        command = f"{self.zmprov_path} ga {email}"
+        command = f"{self.zmprov_path} -l ga {email}"
         exit_code, stdout, stderr = self._execute_command(command)
 
         if exit_code != 0:
@@ -211,7 +211,7 @@ class ZimbraSource(SourceAdapter):
         Raises:
             ZimbraError: If command fails
         """
-        command = f"{self.zmprov_path} ga {email} userPassword"
+        command = f"{self.zmprov_path} -l ga {email} userPassword"
         exit_code, stdout, stderr = self._execute_command(command)
 
         if exit_code != 0:
@@ -251,9 +251,9 @@ class ZimbraSource(SourceAdapter):
             ZimbraError: If command fails
         """
         if domain:
-            command = f"{self.zmprov_path} gadl {domain}"
+            command = f"{self.zmprov_path} -l gadl {domain}"
         else:
-            command = f"{self.zmprov_path} gadl"
+            command = f"{self.zmprov_path} -l gadl"
 
         exit_code, stdout, stderr = self._execute_command(command)
 
