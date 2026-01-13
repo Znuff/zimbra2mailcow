@@ -20,3 +20,7 @@ email-validator==2.1.0
 
 # Optional: Enhanced logging
 python-json-logger==2.0.7
+
+# ManageSieve and Sieve script generation
+managesieve>=0.8.1
+sievelib>=1.4
